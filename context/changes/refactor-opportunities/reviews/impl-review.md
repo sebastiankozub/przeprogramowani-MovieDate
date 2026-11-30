@@ -1,10 +1,10 @@
 <!-- IMPL-REVIEW-REPORT -->
-# Implementation Review: Match-flow Refactor Opportunities
+# Implementation Review: Match-flow Refactor Opportunities (PR D, Phases 7–8)
 
 - **Plan**: `context/changes/refactor-opportunities/plan.md`
-- **Scope**: Full plan (CI review on PR #6; the PR implements PR C = Phases 5–6)
+- **Scope**: Full plan (CI review on PR #7); the PR implements Phases 7–8, earlier phases were merged in PRs A–C
 - **Date**: 2026-11-30
-- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46478215190
+- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46481823762
 - **Verdict**: APPROVED
 - **Findings**: 0 critical, 0 warnings, 2 observations
 
@@ -20,42 +20,34 @@
 | Test Coverage | PASS |
 | Success Criteria | PASS |
 
+## Evidence
+
+- Plan vs diff: `Services/MatchPending.cs`, `Services/MatchRecoverySweep.cs`, `Services/MatchService.cs`, `Endpoints/MatchRecomputeEndpoints.cs`, `tests/MovieDate.Tests/MatchRecomputeTests.cs` and `context/foundation/roadmap.md` are all planned Phase 7/8 files. All MATCH; no MISSING or EXTRA.
+- `dotnet build movie-date.csproj`: pass, 0 warnings, 0 errors.
+- `dotnet format --verify-no-changes`: pass (exit 0).
+- `dotnet test tests/MovieDate.Tests`: 154/154 passed.
+- Manual 8.5 and 8.6 remain `- [ ]` in the plan (pending, not a failure).
+
 ## Findings
 
-### F1 — Phases 7–8 are not in this PR
+### F1 — Sweep loads every pending user id into memory in one query
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — expected by the plan's PR split
-- **Dimension**: Plan Adherence
-- **Location**: context/changes/refactor-opportunities/plan.md:69-72
-- **Detail**: The plan splits delivery into PRs A–D. This PR is PR C (Phases 5–6), so the shared pending predicate (Phase 7) and the startup sweep (Phase 8) are intentionally absent. Progress items 6.4 (PR C merged) and 4.5 (local manual check) remain unchecked, which is accurate for now.
-- **Fix**: Tick 6.4 after merge; ship Phases 7–8 as PR D.
-  - Strength: Matches the plan's rollout.
-  - Tradeoff: None.
-  - Confidence: HIGH — the PR body states its scope.
-  - Blind spot: None.
+- **Impact**: 🏃 LOW — quick decision, safe to batch
+- **Dimension**: Safety & Quality
+- **Location**: Services/MatchRecoverySweep.cs:32
+- **Detail**: `ToListAsync` materializes all pending ids, then enqueues them in a loop. The first deploy enqueues every never-computed, profile-complete account at once. The plan accepts this (no index, no batching, "intended") and counts are small today, so this is informational only.
+- **Fix**: If user counts grow, stream with `AsAsyncEnumerable()` and enqueue as rows arrive.
 - **Decision**: PENDING
 
-### F2 — New helper classes are public
+### F2 — XML doc line no longer wrapped
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — style only
+- **Impact**: 🏃 LOW — quick decision, safe to batch
 - **Dimension**: Pattern Consistency
-- **Location**: Services/UserRowLockExtensions.cs:6
-- **Detail**: `TimeProviderExtensions` and `UserRowLockExtensions` are `public static`, while the `Clock` they replace was `internal`. Public is needed for the test project to call the helper unless `InternalsVisibleTo` is set, so this is defensible and matches the other public services.
-- **Fix**: Leave as is, or make both internal with `InternalsVisibleTo` for the tests.
-  - Strength: Smaller public surface.
-  - Tradeoff: Extra assembly attribute for little gain.
-  - Confidence: MEDIUM — depends on the project's preference.
-  - Blind spot: Other consumers of the assembly.
+- **Location**: Endpoints/MatchRecomputeEndpoints.cs:7
+- **Detail**: The edited summary line now runs well past the ~120-column wrap used by the rest of the comment block.
+- **Fix**: Re-wrap the sentence across two lines.
 - **Decision**: PENDING
-
-## Verification run
-
-- `dotnet build movie-date.csproj`: pass, 0 warnings, 0 errors
-- `dotnet format --verify-no-changes`: pass
-- `dotnet test tests/MovieDate.Tests`: 153/153 passed
-- `grep -rn "Clock.Now()" Services/`: no matches; `Services/Clock.cs` is gone
-- Spike result recorded in the plan's Phase 6 block and kept as a test pointed at the production helper
 
 <!-- End of report -->
