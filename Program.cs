@@ -13,6 +13,7 @@ builder.Services.AddAppWatchedMovies();
 builder.Services.AddAppWatchlist();
 builder.Services.AddAppProfile();
 builder.Services.AddAppMatches();
+builder.Services.AddAppMatchRecompute();
 builder.Services.AddAppFriends();
 builder.Services.AddAppConversations();
 
