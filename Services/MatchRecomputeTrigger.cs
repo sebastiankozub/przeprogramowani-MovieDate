@@ -12,14 +12,15 @@ namespace MovieDate.Services;
 /// once, after the outermost commit. There is deliberately no stamp-outside-a-transaction entry point.
 /// Keyed on AspNetUsers.Id, never on the email.
 /// </summary>
-public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue queue, TimeProvider time)
+public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue queue)
 {
     /// <summary>
     /// Stamps the user's <see cref="AppUser.MatchesRequestedAt"/> inside the caller's open transaction. Takes the
     /// user row lock first (<c>FOR NO KEY UPDATE</c> — the same lock the recompute takes before it captures its
-    /// start; never <c>FOR UPDATE</c>, which conflicts with every FK insert's <c>KEY SHARE</c>) and reads the time
-    /// only once the lock is held, so a recompute either sees this write or starts after it and leaves the user
-    /// pending. Throws when no transaction is open.
+    /// start; never <c>FOR UPDATE</c>, which conflicts with every FK insert's <c>KEY SHARE</c>) and reads the
+    /// database clock only once the lock is held (<see cref="UserRowLockExtensions.LockUserAndReadDbTimeAsync"/>),
+    /// so a recompute either sees this write or starts after it and leaves the user pending. Throws when no
+    /// transaction is open.
     /// </summary>
     public async Task StampAsync(string userId, CancellationToken ct)
     {
@@ -29,11 +30,8 @@ public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue q
                 $"{nameof(StampAsync)} must run inside the write's transaction; none is open.");
         }
 
-        await db.Database.ExecuteSqlAsync(
-            $"""SELECT 1 FROM "AspNetUsers" WHERE "Id" = {userId} FOR NO KEY UPDATE""", ct);
-
-        // Read after the lock is held, as its own step — never inside the locking statement, never Postgres now().
-        var requestedAt = time.GetUtcNowMicroseconds();
+        // Lock, then clock_timestamp() as its own statement — the same database clock the recompute's start uses.
+        var requestedAt = await db.Database.LockUserAndReadDbTimeAsync(userId, ct);
 
         // Plain column update; no ConcurrencyStamp rotation needed for a bookkeeping stamp.
         await db.Users

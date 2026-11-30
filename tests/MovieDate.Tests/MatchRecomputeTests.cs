@@ -416,6 +416,40 @@ public sealed class MatchRecomputeTestsWithoutWorker(PostgresAppWithoutRecompute
     }
 
     /// <summary>
+    /// Both match stamps come from <see cref="UserRowLockExtensions.LockUserAndReadDbTimeAsync"/>: inside a
+    /// strategy transaction, after the row lock, Postgres clock_timestamp() arrives as UTC with microsecond
+    /// precision and round-trips unchanged through the timestamptz stamp columns.
+    /// </summary>
+    [Fact]
+    public async Task Db_clock_read_after_row_lock_round_trips_through_the_stamps()
+    {
+        using var user = await TestPairs.NewUser(factory, "Zegar");
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        DateTimeOffset read = default;
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            read = await db.Database.LockUserAndReadDbTimeAsync(user.Id, CancellationToken.None);
+            await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.MatchesRequestedAt, read)
+                .SetProperty(u => u.MatchesComputedAt, read));
+            await transaction.CommitAsync();
+        });
+
+        Assert.Equal(TimeSpan.Zero, read.Offset);
+        Assert.Equal(0, read.Ticks % 10);
+        Assert.InRange(read, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
+
+        var stored = await db.Users.AsNoTracking().Where(u => u.Id == user.Id)
+            .Select(u => new { u.MatchesRequestedAt, u.MatchesComputedAt }).SingleAsync();
+        Assert.Equal(read, stored.MatchesRequestedAt);
+        Assert.Equal(read, stored.MatchesComputedAt);
+        Assert.Equal(read.UtcTicks, stored.MatchesRequestedAt!.Value.UtcTicks);
+    }
+
+    /// <summary>
     /// Polls pg_stat_activity until a backend waits on a lock in the recompute's row-lock statement. The
     /// collection runs its tests one at a time, so no other backend can be waiting on that statement.
     /// </summary>
