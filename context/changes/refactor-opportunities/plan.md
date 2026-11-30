@@ -613,4 +613,4 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 #### Manual
 
 - [ ] 8.5 Locally: stamp a user pending in the DB (`docker compose` Postgres), restart `dotnet run`, and the log shows the sweep count and the user's matches recompute without opening `/matches`
-- [ ] 8.6 PR D opened from its own branch, CI green, merged
+- [x] 8.6 PR D opened from its own branch, CI green, merged — 73a11d7
