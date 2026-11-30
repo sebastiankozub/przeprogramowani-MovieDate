@@ -546,17 +546,17 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Automated
 
-- [x] 2.1 New tests pass against unchanged production code: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [x] 2.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
+- [x] 2.1 New tests pass against unchanged production code: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests` — 1a96592
+- [x] 2.2 Full suite passes: `dotnet test tests/MovieDate.Tests` — 1a96592
 
 ### Phase 3: Recompute module, stamp/enqueue split, recompute row lock
 
 #### Automated
 
-- [ ] 3.1 Build passes: `dotnet build movie-date.csproj`
-- [ ] 3.2 Lock-handshake test passes: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [ ] 3.3 Full suite passes: `dotnet test tests/MovieDate.Tests`
-- [ ] 3.4 `AddAppMatches` no longer registers queue, trigger, worker or `TimeProvider` (code review of `Endpoints/MatchesEndpoints.cs`)
+- [x] 3.1 Build passes: `dotnet build movie-date.csproj`
+- [x] 3.2 Lock-handshake test passes: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
+- [x] 3.3 Full suite passes: `dotnet test tests/MovieDate.Tests`
+- [x] 3.4 `AddAppMatches` no longer registers queue, trigger, worker or `TimeProvider` (code review of `Endpoints/MatchesEndpoints.cs`)
 
 ### Phase 4: Service-owned recompute requests
 

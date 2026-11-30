@@ -175,8 +175,15 @@ public sealed class MatchService(AppDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // Captured before anything is read: a write that lands while this recompute runs stamps a later
-        // MatchesRequestedAt, so the user stays pending and is recomputed again.
+        // First statement: the requester's row lock, the same FOR NO KEY UPDATE the write-side stamp takes (never
+        // FOR UPDATE — it conflicts with the KEY SHARE every FK insert, including the mirror upsert, takes). A write
+        // stamped but not yet committed holds it, so this waits and then reads that write; a write stamping later
+        // waits for this commit and gets a later stamp. A missing row locks nothing and is reported below.
+        await db.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "AspNetUsers" WHERE "Id" = {userId} FOR NO KEY UPDATE""", ct);
+
+        // Captured after the lock and before anything is read: a write that lands while this recompute runs stamps
+        // a later MatchesRequestedAt, so the user stays pending and is recomputed again.
         var start = Clock.Now();
 
         // 1. The requester must have a city and a display name; nothing is written otherwise.

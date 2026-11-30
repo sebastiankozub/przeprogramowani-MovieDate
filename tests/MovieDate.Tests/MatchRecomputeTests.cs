@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MovieDate.Data;
 using MovieDate.Services;
+using Npgsql;
 
 namespace MovieDate.Tests;
 
@@ -343,6 +344,99 @@ public sealed class MatchRecomputeTests(PostgresAppFixture factory)
         while (!await condition())
         {
             Assert.True(stopwatch.Elapsed < Timeout, $"Condition not met within {Timeout}.");
+            await Task.Delay(50);
+        }
+    }
+}
+
+/// <summary>
+/// The stamp/recompute row-lock handshake, on the collection without the background worker so the only recompute
+/// is the one the test starts. Users come from <see cref="TestPairs"/> (Kraków); the movie is taken from the start
+/// of the catalog, which no other test in this collection rates (MatchesTests takes its movies from the end).
+/// </summary>
+[Collection(PostgresAppWithoutRecomputeWorkerCollection.Name)]
+public sealed class MatchRecomputeTestsWithoutWorker(PostgresAppWithoutRecomputeWorkerFixture factory)
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
+    private record MatchBody(string UserId, int SharedFavoritesCount);
+
+    private record StatusBody(bool Pending, bool ProfileComplete);
+
+    [Fact]
+    public async Task A_recompute_started_while_a_stamped_write_is_uncommitted_waits_for_it_and_sees_it()
+    {
+        using var a = await TestPairs.NewUser(factory, "Blokada A");
+        using var b = await TestPairs.NewUser(factory, "Blokada B");
+        int movieId;
+        await using (var lookup = factory.Services.CreateAsyncScope())
+        {
+            movieId = await lookup.ServiceProvider.GetRequiredService<AppDbContext>().Movies
+                .OrderBy(m => m.Id).Select(m => m.Id).FirstAsync();
+        }
+
+        var rateB = await b.Client.PostAsJsonAsync("/api/watched", new { movieId, rating = 9 });
+        Assert.Equal(HttpStatusCode.Created, rateB.StatusCode);
+
+        HttpResponseMessage recomputed = null!;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var trigger = scope.ServiceProvider.GetRequiredService<MatchRecomputeTrigger>();
+
+            // A user-initiated transaction must run inside the retrying execution strategy.
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                var now = DateTimeOffset.UtcNow;
+                db.WatchedMovies.Add(new WatchedMovie
+                {
+                    UserId = a.Id, MovieId = movieId, Rating = 8, CreatedAt = now, UpdatedAt = now,
+                });
+                await db.SaveChangesAsync();
+                await trigger.StampAsync(a.Id, CancellationToken.None);
+
+                // The write is stamped but not committed: the recompute must block on A's row lock.
+                var recompute = a.Client.PostAsync("/api/matches/recompute", null);
+                await WaitForRecomputeBlockedOnRowLock();
+                Assert.False(recompute.IsCompleted, "The recompute finished while the stamped write was uncommitted.");
+
+                await transaction.CommitAsync();
+                recomputed = await recompute;
+            });
+        }
+
+        Assert.Equal(HttpStatusCode.OK, recomputed.StatusCode);
+        var list = await recomputed.Content.ReadFromJsonAsync<List<MatchBody>>() ?? [];
+        var entry = Assert.Single(list, m => m.UserId == b.Id);
+        Assert.Equal(1, entry.SharedFavoritesCount);
+
+        var status = await a.Client.GetFromJsonAsync<StatusBody>("/api/matches/status");
+        Assert.Equal(new StatusBody(false, true), status);
+    }
+
+    /// <summary>
+    /// Polls pg_stat_activity until a backend waits on a lock in the recompute's row-lock statement. The
+    /// collection runs its tests one at a time, so no other backend can be waiting on that statement.
+    /// </summary>
+    private async Task WaitForRecomputeBlockedOnRowLock()
+    {
+        await using var connection = new NpgsqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND pid <> pg_backend_pid()
+              AND wait_event_type = 'Lock'
+              AND query LIKE '%FOR NO KEY UPDATE%'
+            """,
+            connection);
+
+        var stopwatch = Stopwatch.StartNew();
+        while ((long)(await command.ExecuteScalarAsync())! == 0)
+        {
+            Assert.True(stopwatch.Elapsed < Timeout, $"No recompute blocked on the row lock within {Timeout}.");
             await Task.Delay(50);
         }
     }
