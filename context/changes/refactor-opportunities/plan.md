@@ -534,20 +534,20 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Automated
 
-- [x] 1.1 Build passes: `dotnet build movie-date.csproj`
-- [x] 1.2 Full test suite passes: `dotnet test tests/MovieDate.Tests`
-- [x] 1.3 Temporarily adding a property to `Data/Match.cs` makes the guard test fail (revert afterwards)
+- [x] 1.1 Build passes: `dotnet build movie-date.csproj` — ef02d45
+- [x] 1.2 Full test suite passes: `dotnet test tests/MovieDate.Tests` — ef02d45
+- [x] 1.3 Temporarily adding a property to `Data/Match.cs` makes the guard test fail (revert afterwards) — ef02d45
 
 #### Manual
 
-- [ ] 1.4 PR A opened from its own branch, CI green, merged
+- [x] 1.4 PR A opened from its own branch, CI green, merged — a1f641a
 
 ### Phase 2: Characterization tests for the recompute request
 
 #### Automated
 
-- [ ] 2.1 New tests pass against unchanged production code: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [ ] 2.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
+- [x] 2.1 New tests pass against unchanged production code: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
+- [x] 2.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
 
 ### Phase 3: Recompute module, stamp/enqueue split, recompute row lock
 

@@ -128,9 +128,11 @@ public sealed class MatchRecomputeTests(PostgresAppFixture factory)
     [Fact]
     public async Task Error_outcomes_do_not_request_a_recompute()
     {
-        var movies = await UniqueMovies(2);
+        // movies[0] is rated, movies[1] is untouched, movies[2] is on the watchlist (and stays there).
+        var movies = await UniqueMovies(3);
         using var user = await NewUser("Błąd", Zakopane);
         await Rate(user, movies[0], 6);
+        await AddToWatchlist(user, movies[2]);
         await WaitUntilSettled(user);
         var before = await GetStamps(user.Id);
         Assert.NotNull(before.RequestedAt);
@@ -144,8 +146,10 @@ public sealed class MatchRecomputeTests(PostgresAppFixture factory)
             (() => user.Client.PutAsJsonAsync($"/api/watched/{movies[1]}", new { rating = 7 }), HttpStatusCode.NotFound),
             (() => user.Client.DeleteAsync($"/api/watched/{movies[1]}"), HttpStatusCode.NotFound),
             (() => user.Client.PostAsJsonAsync("/api/watchlist", new { movieId = int.MaxValue }), HttpStatusCode.NotFound),
+            (() => user.Client.PostAsJsonAsync("/api/watchlist", new { movieId = movies[2] }), HttpStatusCode.Conflict),
             (() => user.Client.DeleteAsync($"/api/watchlist/{movies[1]}"), HttpStatusCode.NotFound),
             (() => user.Client.PostAsJsonAsync($"/api/watchlist/{movies[1]}/watched", new { rating = 7 }), HttpStatusCode.NotFound),
+            (() => user.Client.PostAsJsonAsync($"/api/watchlist/{movies[2]}/watched", new { rating = 0 }), HttpStatusCode.BadRequest),
             (() => user.Client.PutAsJsonAsync("/api/profile/city", new { cityId = int.MaxValue }), HttpStatusCode.NotFound),
             (() => user.Client.PutAsJsonAsync("/api/profile/display-name", new { displayName = "   " }), HttpStatusCode.BadRequest),
         };

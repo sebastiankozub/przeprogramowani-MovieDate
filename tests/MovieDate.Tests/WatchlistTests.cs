@@ -253,6 +253,65 @@ public sealed class WatchlistTests(PostgresAppFixture factory)
         Assert.Equal(previousRating, stored);
     }
 
+    [Theory]
+    [InlineData(null)] // first rating: the INSERT is rolled back
+    [InlineData(4)] // re-watch: the UPDATE is rolled back
+    public async Task Mark_watched_rollback_leaves_watched_movies_and_recompute_stamps_unchanged(int? previousRating)
+    {
+        var userId = await NewUserId();
+        var movieId = await MovieId(Godfather);
+        await using (var seed = NewDbContext())
+        {
+            var watched = new WatchedMoviesService(seed);
+            if (previousRating is { } previous)
+            {
+                Assert.Equal(WatchedMovieOutcome.Success, (await watched.AddAsync(userId, movieId, previous)).Outcome);
+            }
+
+            Assert.Equal(WatchlistOutcome.Success, (await new WatchlistService(seed, watched).AddAsync(userId, movieId)).Outcome);
+
+            // Settled, non-null stamps, so any stamp written by the rolled-back request would show as a change.
+            // This user never goes through the API (no city, never queued), so the worker leaves them alone.
+            var settled = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
+            await seed.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.MatchesRequestedAt, settled)
+                .SetProperty(u => u.MatchesComputedAt, settled));
+        }
+
+        var before = await WatchedRowsAndStamps(userId);
+
+        // Right after the rating is written, another connection removes the watchlist entry, so the
+        // service's delete finds nothing and the whole transaction rolls back.
+        await using var db = NewDbContext(new RemoveWatchlistEntryAfterRatingWrite(factory.ConnectionString, userId, movieId));
+        var service = new WatchlistService(db, new WatchedMoviesService(db));
+
+        var result = await service.MarkWatchedAsync(userId, movieId, 9);
+
+        Assert.Equal(WatchedMovieOutcome.NotFound, result.Outcome);
+        var after = await WatchedRowsAndStamps(userId);
+        Assert.Equal(before.Watched, after.Watched);
+        Assert.Equal(before.RequestedAt, after.RequestedAt);
+        Assert.Equal(before.ComputedAt, after.ComputedAt);
+    }
+
+    private async Task<(List<(int MovieId, short Rating, DateTimeOffset UpdatedAt)> Watched, DateTimeOffset? RequestedAt,
+        DateTimeOffset? ComputedAt)> WatchedRowsAndStamps(string userId)
+    {
+        await using var check = NewDbContext();
+        var watched = (await check.WatchedMovies
+                .Where(w => w.UserId == userId)
+                .OrderBy(w => w.MovieId)
+                .Select(w => new { w.MovieId, w.Rating, w.UpdatedAt })
+                .ToListAsync())
+            .Select(w => (w.MovieId, w.Rating, w.UpdatedAt))
+            .ToList();
+        var stamps = await check.Users
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.MatchesRequestedAt, u.MatchesComputedAt })
+            .SingleAsync();
+        return (watched, stamps.MatchesRequestedAt, stamps.MatchesComputedAt);
+    }
+
     private AppDbContext NewDbContext(params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(factory.ConnectionString, npgsql => npgsql.EnableRetryOnFailure())
