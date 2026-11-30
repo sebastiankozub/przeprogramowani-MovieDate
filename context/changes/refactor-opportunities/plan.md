@@ -586,9 +586,9 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Automated
 
-- [x] 6.1 Spike result recorded in this phase block
-- [x] 6.2 Full suite passes, including the lock-handshake test and the 8-route theory: `dotnet test tests/MovieDate.Tests`
-- [x] 6.3 Build passes: `dotnet build movie-date.csproj`
+- [x] 6.1 Spike result recorded in this phase block — a4ea00c
+- [x] 6.2 Full suite passes, including the lock-handshake test and the 8-route theory: `dotnet test tests/MovieDate.Tests` — a4ea00c
+- [x] 6.3 Build passes: `dotnet build movie-date.csproj` — a4ea00c
 
 #### Manual
 
