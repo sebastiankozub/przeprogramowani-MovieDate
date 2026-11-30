@@ -33,7 +33,7 @@ public sealed record MatchStatus(bool Pending, bool ProfileComplete);
 /// FK cascade when either account is deleted. <see cref="RecomputeAsync"/> runs from
 /// <see cref="MatchRecomputeWorker"/> after writes (S-06) and from <c>POST /api/matches/recompute</c>.
 /// </summary>
-public sealed class MatchService(AppDbContext db)
+public sealed class MatchService(AppDbContext db, TimeProvider time)
 {
     /// <summary>At most this many strong, not-yet-listed candidates are added per recompute.</summary>
     public const int MaxNewStrongCandidates = 20;
@@ -184,7 +184,7 @@ public sealed class MatchService(AppDbContext db)
 
         // Captured after the lock and before anything is read: a write that lands while this recompute runs stamps
         // a later MatchesRequestedAt, so the user stays pending and is recomputed again.
-        var start = Clock.Now();
+        var start = time.GetUtcNowMicroseconds();
 
         // 1. The requester must have a city and a display name; nothing is written otherwise.
         var requester = await db.Users
@@ -315,7 +315,7 @@ public sealed class MatchService(AppDbContext db)
         var scores = rows.Select(r => r.Score).ToArray();
         var favorites = rows.Select(r => r.SharedFavorites).ToArray();
         var watchlist = rows.Select(r => r.SharedWatchlist).ToArray();
-        var now = Clock.Now();
+        var now = time.GetUtcNowMicroseconds();
 
         await db.Database.ExecuteSqlAsync(
             $"""

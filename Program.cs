@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MovieDate.Data;
 using MovieDate.Endpoints;
 
@@ -6,6 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.TryAddSingleton(TimeProvider.System); // The one app-wide clock every service takes.
 builder.Services.AddAppDatabase(builder.Configuration, builder.Environment);
 builder.Services.AddAppHealthChecks();
 builder.Services.AddAppAuth(builder.Environment);

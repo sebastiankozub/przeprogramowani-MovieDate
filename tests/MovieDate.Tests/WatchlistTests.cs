@@ -320,9 +320,9 @@ public sealed class WatchlistTests(PostgresAppFixture factory)
     private static (WatchedMoviesService Watched, WatchlistService Watchlist) NewServices(AppDbContext db)
     {
         var queue = new MatchRecomputeQueue(Options.Create(new MatchRecomputeOptions()), TimeProvider.System);
-        var trigger = new MatchRecomputeTrigger(db, queue);
-        var watched = new WatchedMoviesService(db, trigger);
-        return (watched, new WatchlistService(db, watched, trigger));
+        var trigger = new MatchRecomputeTrigger(db, queue, TimeProvider.System);
+        var watched = new WatchedMoviesService(db, trigger, TimeProvider.System);
+        return (watched, new WatchlistService(db, watched, trigger, TimeProvider.System));
     }
 
     private AppDbContext NewDbContext(params IInterceptor[] interceptors) =>

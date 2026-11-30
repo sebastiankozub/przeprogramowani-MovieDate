@@ -29,7 +29,7 @@ public sealed record FriendResult(FriendOutcome Outcome, FriendResponse? Value =
 /// One-sided friendships. A user can only add someone from their own match list. Every operation is keyed on
 /// AspNetUsers.Id, never on the email.
 /// </summary>
-public sealed class FriendsService(AppDbContext db)
+public sealed class FriendsService(AppDbContext db, TimeProvider time)
 {
     /// <summary>
     /// The public face of a user (display name and city, never the email). Only applied to users with a city and
@@ -59,7 +59,7 @@ public sealed class FriendsService(AppDbContext db)
             return FriendResult.Duplicate;
         }
 
-        db.Friendships.Add(new Friendship { UserId = userId, FriendId = friendId, CreatedAt = Clock.Now() });
+        db.Friendships.Add(new Friendship { UserId = userId, FriendId = friendId, CreatedAt = time.GetUtcNowMicroseconds() });
 
         try
         {

@@ -12,7 +12,7 @@ namespace MovieDate.Services;
 /// once, after the outermost commit. There is deliberately no stamp-outside-a-transaction entry point.
 /// Keyed on AspNetUsers.Id, never on the email.
 /// </summary>
-public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue queue)
+public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue queue, TimeProvider time)
 {
     /// <summary>
     /// Stamps the user's <see cref="AppUser.MatchesRequestedAt"/> inside the caller's open transaction. Takes the
@@ -33,7 +33,7 @@ public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue q
             $"""SELECT 1 FROM "AspNetUsers" WHERE "Id" = {userId} FOR NO KEY UPDATE""", ct);
 
         // Read after the lock is held, as its own step — never inside the locking statement, never Postgres now().
-        var requestedAt = Clock.Now();
+        var requestedAt = time.GetUtcNowMicroseconds();
 
         // Plain column update; no ConcurrencyStamp rotation needed for a bookkeeping stamp.
         await db.Users

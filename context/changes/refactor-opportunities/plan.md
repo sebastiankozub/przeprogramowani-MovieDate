@@ -570,15 +570,15 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 #### Manual
 
 - [ ] 4.5 Locally (`docker compose up -d`, `dotnet run`), rating a movie shared with another user shows the matches page as pending, then updated, with no manual recompute
-- [ ] 4.6 PR B opened from its own branch, CI green (backend, frontend, e2e), merged
+- [x] 4.6 PR B opened from its own branch, CI green (backend, frontend, e2e), merged — 2b90415
 
 ### Phase 5: Injected `TimeProvider` everywhere
 
 #### Automated
 
-- [ ] 5.1 Build passes: `dotnet build movie-date.csproj`
-- [ ] 5.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
-- [ ] 5.3 No static clock left: `grep -rn "Clock.Now()" Services/` returns nothing, and `Services/Clock.cs` does not exist
+- [x] 5.1 Build passes: `dotnet build movie-date.csproj`
+- [x] 5.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
+- [x] 5.3 No static clock left: `grep -rn "Clock.Now()" Services/` returns nothing, and `Services/Clock.cs` does not exist
 
 ### Phase 6: DB clock for the pending stamps (spike-gated)
 
