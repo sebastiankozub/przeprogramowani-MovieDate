@@ -28,9 +28,10 @@ public sealed record WatchlistResult(WatchlistOutcome Outcome, WatchlistItemResp
 /// <summary>
 /// A user's want-to-watch list. Every operation is scoped to the given user id (AspNetUsers.Id),
 /// so another user's entries are indistinguishable from missing ones. Independent of the watched list:
-/// a movie may be on both.
+/// a movie may be on both. Every successful write stamps a match recompute in its own transaction and enqueues it
+/// after the commit (S-06).
 /// </summary>
-public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watched)
+public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watched, MatchRecomputeTrigger trigger)
 {
     /// <summary>The user's watchlist, most recently added first.</summary>
     public async Task<IReadOnlyList<WatchlistItemResponse>> ListAsync(string userId, CancellationToken ct = default) =>
@@ -57,42 +58,48 @@ public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watch
             return WatchlistResult.Duplicate;
         }
 
-        var item = new WatchlistItem { UserId = userId, MovieId = movieId, AddedAt = Clock.Now() };
-        db.WatchlistItems.Add(item);
+        return await WriteAndStampAsync(userId, async token =>
+        {
+            var item = new WatchlistItem { UserId = userId, MovieId = movieId, AddedAt = Clock.Now() };
+            db.WatchlistItems.Add(item);
 
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            // A concurrent add of the same movie by the same user (e.g. a double submit) lost the race.
-            return WatchlistResult.Duplicate;
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
-        {
-            // The user (or the movie) was deleted between the checks above and the insert.
-            return WatchlistResult.NotFound;
-        }
+            try
+            {
+                await db.SaveChangesAsync(token);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // A concurrent add of the same movie by the same user (e.g. a double submit) lost the race.
+                return WatchlistResult.Duplicate;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            {
+                // The user (or the movie) was deleted between the checks above and the insert.
+                return WatchlistResult.NotFound;
+            }
 
-        return WatchlistResult.Ok(
-            new WatchlistItemResponse(new MovieResponse(movie.Id, movie.Title, movie.OriginalTitle, movie.Year), item.AddedAt));
+            return WatchlistResult.Ok(new WatchlistItemResponse(
+                new MovieResponse(movie.Id, movie.Title, movie.OriginalTitle, movie.Year), item.AddedAt));
+        }, ct);
     }
 
-    public async Task<WatchlistResult> RemoveAsync(string userId, int movieId, CancellationToken ct = default)
-    {
-        var deleted = await db.WatchlistItems
-            .Where(w => w.UserId == userId && w.MovieId == movieId)
-            .ExecuteDeleteAsync(ct);
+    public Task<WatchlistResult> RemoveAsync(string userId, int movieId, CancellationToken ct = default) =>
+        WriteAndStampAsync(userId, async token =>
+        {
+            var deleted = await db.WatchlistItems
+                .Where(w => w.UserId == userId && w.MovieId == movieId)
+                .ExecuteDeleteAsync(token);
 
-        return deleted == 0 ? WatchlistResult.NotFound : WatchlistResult.Ok();
-    }
+            return deleted == 0 ? WatchlistResult.NotFound : WatchlistResult.Ok();
+        }, ct);
 
     /// <summary>
     /// Moves a watchlist entry to the watched list with the given rating, atomically: either the movie is
     /// rated and leaves the watchlist, or nothing changes. Outcome order: not on the watchlist → NotFound,
     /// then rating → InvalidRating. An already-rated movie (re-watch) gets the new rating; Duplicate only
-    /// surfaces if a concurrent add wins the race between the check and the insert.
+    /// surfaces if a concurrent add wins the race between the check and the insert. The nested watched write stamps
+    /// the recompute inside this transaction (so a rollback discards it with the data); the enqueue happens once,
+    /// after the commit, on success only.
     /// </summary>
     public async Task<WatchedMovieResult> MarkWatchedAsync(string userId, int movieId, int rating, CancellationToken ct = default)
     {
@@ -111,11 +118,18 @@ public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watch
         // each attempt is replayed from scratch. verifySucceeded covers a commit whose acknowledgement was lost:
         // the replay would otherwise find the entry gone and report a false NotFound.
         var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(
+        var result = await strategy.ExecuteAsync(
             (userId, movieId, rating),
             (_, state, token) => MoveToWatchedAsync(state.userId, state.movieId, state.rating, token),
             (_, state, token) => VerifyMovedAsync(state.userId, state.movieId, state.rating, token),
             ct);
+
+        if (result.Outcome == WatchedMovieOutcome.Success)
+        {
+            trigger.Enqueue(userId);
+        }
+
+        return result;
     }
 
     private async Task<WatchedMovieResult> MoveToWatchedAsync(string userId, int movieId, int rating, CancellationToken ct)
@@ -123,7 +137,8 @@ public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watch
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            // Re-watch: an already-rated movie gets the new rating (latest opinion wins, as on /movies).
+            // Re-watch: an already-rated movie gets the new rating (latest opinion wins, as on /movies). Both calls
+            // join this transaction: they stamp the recompute here and neither commit nor enqueue.
             var alreadyRated = await db.WatchedMovies.AnyAsync(w => w.UserId == userId && w.MovieId == movieId, ct);
             var result = alreadyRated
                 ? await watched.UpdateRatingAsync(userId, movieId, rating, ct)
@@ -182,6 +197,47 @@ public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watch
         return moved
             ? new ExecutionResult<WatchedMovieResult>(true, WatchedMovieResult.Ok(stored))
             : new ExecutionResult<WatchedMovieResult>(false, WatchedMovieResult.NotFound);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="write"/> in its own transaction inside the retrying execution strategy and, on success
+    /// only, stamps the recompute before the commit and enqueues it after. Error outcomes are rolled back (a failed
+    /// statement has aborted the transaction anyway).
+    /// </summary>
+    private async Task<WatchlistResult> WriteAndStampAsync(string userId,
+        Func<CancellationToken, Task<WatchlistResult>> write, CancellationToken ct)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async token =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(token);
+            try
+            {
+                var outcome = await write(token);
+                if (outcome.Outcome != WatchlistOutcome.Success)
+                {
+                    await RollBackAsync(transaction);
+                    return outcome;
+                }
+
+                await trigger.StampAsync(userId, token);
+                await transaction.CommitAsync(token);
+                return outcome;
+            }
+            catch
+            {
+                // Drop an entity added by the failed attempt so neither a retry nor a later SaveChanges persists it.
+                db.ChangeTracker.Clear();
+                throw;
+            }
+        }, ct);
+
+        if (result.Outcome == WatchlistOutcome.Success)
+        {
+            trigger.Enqueue(userId);
+        }
+
+        return result;
     }
 
     private async Task RollBackAsync(IDbContextTransaction transaction)

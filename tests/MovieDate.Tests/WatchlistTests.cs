@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using MovieDate.Data;
 using MovieDate.Services;
 using Npgsql;
@@ -227,19 +228,19 @@ public sealed class WatchlistTests(PostgresAppFixture factory)
         var movieId = await MovieId(Godfather);
         await using (var seed = NewDbContext())
         {
-            var watched = new WatchedMoviesService(seed);
+            var (watched, watchlist) = NewServices(seed);
             if (previousRating is { } previous)
             {
                 Assert.Equal(WatchedMovieOutcome.Success, (await watched.AddAsync(userId, movieId, previous)).Outcome);
             }
 
-            Assert.Equal(WatchlistOutcome.Success, (await new WatchlistService(seed, watched).AddAsync(userId, movieId)).Outcome);
+            Assert.Equal(WatchlistOutcome.Success, (await watchlist.AddAsync(userId, movieId)).Outcome);
         }
 
         // Right after the rating is written, another connection removes the watchlist entry, so the
         // service's delete finds nothing and must roll the rating back.
         await using var db = NewDbContext(new RemoveWatchlistEntryAfterRatingWrite(factory.ConnectionString, userId, movieId));
-        var service = new WatchlistService(db, new WatchedMoviesService(db));
+        var (_, service) = NewServices(db);
 
         var result = await service.MarkWatchedAsync(userId, movieId, 9);
 
@@ -262,13 +263,13 @@ public sealed class WatchlistTests(PostgresAppFixture factory)
         var movieId = await MovieId(Godfather);
         await using (var seed = NewDbContext())
         {
-            var watched = new WatchedMoviesService(seed);
+            var (watched, watchlist) = NewServices(seed);
             if (previousRating is { } previous)
             {
                 Assert.Equal(WatchedMovieOutcome.Success, (await watched.AddAsync(userId, movieId, previous)).Outcome);
             }
 
-            Assert.Equal(WatchlistOutcome.Success, (await new WatchlistService(seed, watched).AddAsync(userId, movieId)).Outcome);
+            Assert.Equal(WatchlistOutcome.Success, (await watchlist.AddAsync(userId, movieId)).Outcome);
 
             // Settled, non-null stamps, so any stamp written by the rolled-back request would show as a change.
             // This user never goes through the API (no city, never queued), so the worker leaves them alone.
@@ -283,7 +284,7 @@ public sealed class WatchlistTests(PostgresAppFixture factory)
         // Right after the rating is written, another connection removes the watchlist entry, so the
         // service's delete finds nothing and the whole transaction rolls back.
         await using var db = NewDbContext(new RemoveWatchlistEntryAfterRatingWrite(factory.ConnectionString, userId, movieId));
-        var service = new WatchlistService(db, new WatchedMoviesService(db));
+        var (_, service) = NewServices(db);
 
         var result = await service.MarkWatchedAsync(userId, movieId, 9);
 
@@ -310,6 +311,18 @@ public sealed class WatchlistTests(PostgresAppFixture factory)
             .Select(u => new { u.MatchesRequestedAt, u.MatchesComputedAt })
             .SingleAsync();
         return (watched, stamps.MatchesRequestedAt, stamps.MatchesComputedAt);
+    }
+
+    /// <summary>
+    /// The services over a standalone context, sharing one real trigger. Its queue is not the app's, so no worker
+    /// picks up what these direct calls enqueue.
+    /// </summary>
+    private static (WatchedMoviesService Watched, WatchlistService Watchlist) NewServices(AppDbContext db)
+    {
+        var queue = new MatchRecomputeQueue(Options.Create(new MatchRecomputeOptions()), TimeProvider.System);
+        var trigger = new MatchRecomputeTrigger(db, queue);
+        var watched = new WatchedMoviesService(db, trigger);
+        return (watched, new WatchlistService(db, watched, trigger));
     }
 
     private AppDbContext NewDbContext(params IInterceptor[] interceptors) =>

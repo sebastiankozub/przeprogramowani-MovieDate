@@ -553,19 +553,19 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Automated
 
-- [x] 3.1 Build passes: `dotnet build movie-date.csproj`
-- [x] 3.2 Lock-handshake test passes: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [x] 3.3 Full suite passes: `dotnet test tests/MovieDate.Tests`
-- [x] 3.4 `AddAppMatches` no longer registers queue, trigger, worker or `TimeProvider` (code review of `Endpoints/MatchesEndpoints.cs`)
+- [x] 3.1 Build passes: `dotnet build movie-date.csproj` — 213d495
+- [x] 3.2 Lock-handshake test passes: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests` — 213d495
+- [x] 3.3 Full suite passes: `dotnet test tests/MovieDate.Tests` — 213d495
+- [x] 3.4 `AddAppMatches` no longer registers queue, trigger, worker or `TimeProvider` (code review of `Endpoints/MatchesEndpoints.cs`) — 213d495
 
 ### Phase 4: Service-owned recompute requests
 
 #### Automated
 
-- [ ] 4.1 Build passes: `dotnet build movie-date.csproj`
-- [ ] 4.2 Full suite passes, including the 8-route theory, the extended error-outcome theory and the rollback test: `dotnet test tests/MovieDate.Tests`
-- [ ] 4.3 No endpoint references the trigger: `grep -rn "MatchRecomputeTrigger\|RequestAsync\|ToTriggeringResult" Endpoints/` matches only the `AddAppMatchRecompute` registration
-- [ ] 4.4 Format clean: `dotnet format --verify-no-changes`
+- [x] 4.1 Build passes: `dotnet build movie-date.csproj`
+- [x] 4.2 Full suite passes, including the 8-route theory, the extended error-outcome theory and the rollback test: `dotnet test tests/MovieDate.Tests`
+- [x] 4.3 No endpoint references the trigger: `grep -rn "MatchRecomputeTrigger\|RequestAsync\|ToTriggeringResult" Endpoints/` matches only the `AddAppMatchRecompute` registration
+- [x] 4.4 Format clean: `dotnet format --verify-no-changes`
 
 #### Manual
 

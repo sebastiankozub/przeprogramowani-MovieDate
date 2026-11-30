@@ -4,9 +4,12 @@ using MovieDate.Data;
 namespace MovieDate.Services;
 
 /// <summary>
-/// Called by every write that can change a user's matches (S-06). <see cref="StampAsync"/> stamps
-/// <see cref="AppUser.MatchesRequestedAt"/> inside the write's transaction so "pending" is visible on every machine;
-/// <see cref="Enqueue"/> queues the debounced background recompute on this one and belongs after the commit.
+/// Used by the write services (<see cref="ProfileService"/>, <see cref="WatchedMoviesService"/>,
+/// <see cref="WatchlistService"/>) for every write that can change a user's matches (S-06); endpoints never call it.
+/// The service owns the contract: <see cref="StampAsync"/> stamps <see cref="AppUser.MatchesRequestedAt"/> inside the
+/// write's own transaction, on success only, so the stamp commits or rolls back with the data and "pending" is
+/// visible on every machine; <see cref="Enqueue"/> queues the debounced background recompute on this one, exactly
+/// once, after the outermost commit. There is deliberately no stamp-outside-a-transaction entry point.
 /// Keyed on AspNetUsers.Id, never on the email.
 /// </summary>
 public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue queue)
@@ -40,23 +43,4 @@ public sealed class MatchRecomputeTrigger(AppDbContext db, MatchRecomputeQueue q
 
     /// <summary>Queues the background recompute on this machine. In memory only — call after the commit.</summary>
     public void Enqueue(string userId) => queue.Enqueue(userId);
-
-    /// <summary>Stamps in a transaction of its own, then enqueues. For writes that already committed.</summary>
-    public async Task RequestAsync(string userId, CancellationToken ct = default)
-    {
-        // Deliberately not cancellable: the write already succeeded, so a client aborting now must not skip the
-        // stamp — a missing stamp is the one case the status self-heal cannot detect.
-        _ = ct;
-
-        // A user-initiated transaction must run inside the retrying execution strategy (EnableRetryOnFailure).
-        var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
-            await StampAsync(userId, CancellationToken.None);
-            await transaction.CommitAsync(CancellationToken.None);
-        });
-
-        Enqueue(userId);
-    }
 }

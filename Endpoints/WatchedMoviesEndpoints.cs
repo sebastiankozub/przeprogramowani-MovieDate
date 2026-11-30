@@ -20,7 +20,7 @@ public static class WatchedMoviesEndpoints
     {
         // The current user is identified by the NameIdentifier claim (AspNetUsers.Id), never by the email
         // claim — see context/foundation/lessons.md. Foreign entries therefore surface as 404.
-        // Successful writes request a background match recompute (S-06); error outcomes request nothing.
+        // WatchedMoviesService requests the background match recompute (S-06) for successful writes.
         var group = app.MapGroup(RoutePrefix).RequireAuthorization();
 
         group.MapGet("/", async (ClaimsPrincipal user, UserManager<AppUser> users, WatchedMoviesService service,
@@ -34,7 +34,7 @@ public static class WatchedMoviesEndpoints
             .WithName("ListWatchedMovies");
 
         group.MapPost("/", async (AddWatchedMovieRequest request, ClaimsPrincipal user, UserManager<AppUser> users,
-                WatchedMoviesService service, MatchRecomputeTrigger trigger, CancellationToken ct) =>
+                WatchedMoviesService service, CancellationToken ct) =>
             {
                 var userId = users.GetUserId(user);
                 if (userId is null)
@@ -48,15 +48,13 @@ public static class WatchedMoviesEndpoints
                     return ToErrorResult(result.Outcome);
                 }
 
-                await trigger.RequestAsync(userId, ct);
                 // 201 without a Location header: there is no GET for a single entry (only PUT/DELETE).
                 return Results.Json(result.Value, statusCode: StatusCodes.Status201Created);
             })
             .WithName("AddWatchedMovie");
 
         group.MapPut("/{movieId:int}", async (int movieId, UpdateRatingRequest request, ClaimsPrincipal user,
-                UserManager<AppUser> users, WatchedMoviesService service, MatchRecomputeTrigger trigger,
-                CancellationToken ct) =>
+                UserManager<AppUser> users, WatchedMoviesService service, CancellationToken ct) =>
             {
                 var userId = users.GetUserId(user);
                 if (userId is null)
@@ -70,13 +68,12 @@ public static class WatchedMoviesEndpoints
                     return ToErrorResult(result.Outcome);
                 }
 
-                await trigger.RequestAsync(userId, ct);
                 return Results.Ok(result.Value);
             })
             .WithName("UpdateWatchedMovieRating");
 
         group.MapDelete("/{movieId:int}", async (int movieId, ClaimsPrincipal user, UserManager<AppUser> users,
-                WatchedMoviesService service, MatchRecomputeTrigger trigger, CancellationToken ct) =>
+                WatchedMoviesService service, CancellationToken ct) =>
             {
                 var userId = users.GetUserId(user);
                 if (userId is null)
@@ -90,7 +87,6 @@ public static class WatchedMoviesEndpoints
                     return ToErrorResult(result.Outcome);
                 }
 
-                await trigger.RequestAsync(userId, ct);
                 return Results.NoContent();
             })
             .WithName("RemoveWatchedMovie");
