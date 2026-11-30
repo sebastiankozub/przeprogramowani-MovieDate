@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using MovieDate.Data;
 
 namespace MovieDate.Tests;
 
@@ -102,6 +104,32 @@ public sealed class FriendsTests(PostgresAppWithoutRecomputeWorkerFixture factor
 
         // Caller's own direction only: B has not added A.
         Assert.False(Assert.Single(await Matches(b), m => m.UserId == a.Id).IsFriend);
+    }
+
+    /// <summary>
+    /// Characterization, not a rule: recomputes always write both directions, so a lone A → B row should never
+    /// exist. Both gates (FriendsService.MatchedCandidates, ConversationService.CanTalkAsync) look only at the
+    /// caller's own row, and this pins what that means today; a change to the mirror assumption shows up here.
+    /// </summary>
+    [Fact]
+    public async Task One_direction_match_row_gates_only_the_side_that_owns_it()
+    {
+        using var a = await TestPairs.NewUser(factory, "Jednostronny A");
+        using var b = await TestPairs.NewUser(factory, "Jednostronny B");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            db.Matches.Add(new Match { UserId = a.Id, CandidateId = b.Id, Score = 50, FirstMatchedAt = now, UpdatedAt = now });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.Created, (await a.Client.PostAsJsonAsync("/api/friends", new { userId = b.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Client.PostAsJsonAsync("/api/friends", new { userId = a.Id })).StatusCode);
+
+        // A has befriended B, yet only A (who owns the A → B row) passes the conversation gate.
+        Assert.Equal(HttpStatusCode.OK, (await a.Client.GetAsync($"/api/conversations/{b.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Client.GetAsync($"/api/conversations/{a.Id}")).StatusCode);
     }
 
     private static async Task<FriendsBody> Friends(PairUser user)
