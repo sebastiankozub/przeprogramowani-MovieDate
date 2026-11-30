@@ -562,10 +562,10 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Automated
 
-- [x] 4.1 Build passes: `dotnet build movie-date.csproj`
-- [x] 4.2 Full suite passes, including the 8-route theory, the extended error-outcome theory and the rollback test: `dotnet test tests/MovieDate.Tests`
-- [x] 4.3 No endpoint references the trigger: `grep -rn "MatchRecomputeTrigger\|RequestAsync\|ToTriggeringResult" Endpoints/` matches only the `AddAppMatchRecompute` registration
-- [x] 4.4 Format clean: `dotnet format --verify-no-changes`
+- [x] 4.1 Build passes: `dotnet build movie-date.csproj` — ce3bdbc
+- [x] 4.2 Full suite passes, including the 8-route theory, the extended error-outcome theory and the rollback test: `dotnet test tests/MovieDate.Tests` — ce3bdbc
+- [x] 4.3 No endpoint references the trigger: `grep -rn "MatchRecomputeTrigger\|RequestAsync\|ToTriggeringResult" Endpoints/` matches only the `AddAppMatchRecompute` registration — ce3bdbc
+- [x] 4.4 Format clean: `dotnet format --verify-no-changes` — ce3bdbc
 
 #### Manual
 
