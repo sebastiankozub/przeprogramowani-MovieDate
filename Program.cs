@@ -13,6 +13,7 @@ builder.Services.AddAppWatchedMovies();
 builder.Services.AddAppWatchlist();
 builder.Services.AddAppProfile();
 builder.Services.AddAppMatches();
+builder.Services.AddAppMatchRecompute();
 builder.Services.AddAppFriends();
 builder.Services.AddAppConversations();
 
@@ -55,7 +56,7 @@ var summaries = new[]
 
 app.MapGet("/weatherforecast", () =>
 {
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
+    var forecast = Enumerable.Range(1, 5).Select(index =>
         new WeatherForecast
         (
             DateOnly.FromDateTime(DateTime.Now.AddDays(index)),

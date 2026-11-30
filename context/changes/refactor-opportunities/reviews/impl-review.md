@@ -1,12 +1,12 @@
 <!-- IMPL-REVIEW-REPORT -->
-# Implementation Review: Match-flow Refactor Opportunities (Phase 1 / PR A)
+# Implementation Review: Match-flow Refactor Opportunities
 
 - **Plan**: `context/changes/refactor-opportunities/plan.md`
-- **Scope**: Full plan (CI review on PR #4); the PR implements Phase 1 only (PR A), as its description states
+- **Scope**: Full plan (CI review on PR #5) — this PR implements Phases 2–4 (PR B); Phases 5–8 are out of this PR by the plan's own PR split
 - **Date**: 2026-11-30
-- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46435650096
+- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46470030582
 - **Verdict**: APPROVED
-- **Findings**: 0 critical, 0 warnings, 2 observations
+- **Findings**: 0 critical, 0 warnings, 3 observations
 
 ## Verdicts
 
@@ -20,26 +20,38 @@
 | Test Coverage | PASS |
 | Success Criteria | PASS |
 
+Checks run: `dotnet build movie-date.csproj` (0 warnings), `dotnet format --verify-no-changes` (clean), `dotnet test tests/MovieDate.Tests` (152/152 passed), and the Phase 4 grep over `Endpoints/` (only the `AddAppMatchRecompute` registration matches). Manual items 4.5 and 4.6 are unchecked and pending, not a failure.
+
 ## Findings
 
-### F1 — PR carries earlier `architect` docs commits
+### F1 — Error outcomes now open and roll back a transaction
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision; safe to batch
-- **Dimension**: Scope Discipline
-- **Location**: context/map/, context/changes/match-flow-analysis/, context/changes/refactor-opportunities/
-- **Detail**: Besides the two test files, the diff holds the repo map, match-flow research, and the refactor-opportunities research, plan, brief and plan review. The PR description explains this (branch cut from `architect`). They are documentation only and do not contradict the plan's exclusions.
-- **Fix**: None needed; optionally merge the `architect` branch first so the PR diff shows only Phase 1.
+- **Impact**: 🏃 LOW — quick decision, safe to batch
+- **Dimension**: Safety & Quality
+- **Location**: Services/WatchedMoviesService.cs:165
+- **Detail**: Watched and watchlist add/update/remove now run inside a strategy transaction, so 404/409 outcomes cost an extra BEGIN and ROLLBACK round trip. The plan accepts this under Performance Considerations. Noted only because a pure no-op write (remove of a missing entry) previously needed one statement.
+- **Fix**: No change needed; revisit only if write latency matters.
 - **Decision**: PENDING
 
-### F2 — Phase 1 manual item (CI green, PR A merged) is pending
+### F2 — StampAsync silently stamps nothing for a deleted user
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision; safe to batch
-- **Dimension**: Success Criteria
-- **Location**: context/changes/refactor-opportunities/plan.md (Phase 1, Manual Verification)
-- **Detail**: Automated criteria verified in this run: `dotnet build movie-date.csproj` passes with 0 warnings and 0 errors, and `dotnet test tests/MovieDate.Tests` passes 149/149. The temporary-property break-check is claimed in the PR body; this run cannot reproduce it, but the guard asserts set equality with the 7 upsert columns, which match `MatchService.UpsertMirroredAsync` (`Services/MatchService.cs:314`). `dotnet format --verify-no-changes` reports a whitespace issue in `Program.cs:58`, which this PR does not touch (pre-existing, not a plan criterion).
-- **Fix**: Merge PR A after CI is green, then tick the plan's Phase 1 Progress.
+- **Impact**: 🏃 LOW — quick decision, safe to batch
+- **Dimension**: Safety & Quality
+- **Location**: Services/MatchRecomputeTrigger.cs:38
+- **Detail**: If the `AspNetUsers` row is gone, the lock selects nothing and the `ExecuteUpdate` affects 0 rows with no signal. This is harmless today because the write itself fails its FK check first and returns NotFound, so the stamp is never reached on success.
+- **Fix**: Optionally assert the updated-row count is 1 and throw otherwise, so a future caller cannot stamp a missing user unnoticed.
+- **Decision**: PENDING
+
+### F3 — Unrelated whitespace change in Program.cs
+
+- **Severity**: 👁 OBSERVATION
+- **Impact**: 🏃 LOW — quick decision, safe to batch
+- **Dimension**: Scope Discipline
+- **Location**: Program.cs:59
+- **Detail**: `var forecast =  Enumerable...` loses a double space. It is a formatter-only change in the template weather endpoint and is not in the plan. Benign.
+- **Fix**: Leave as is, or move into a separate chore commit.
 - **Decision**: PENDING
 
 <!-- End of report -->

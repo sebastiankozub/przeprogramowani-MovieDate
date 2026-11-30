@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using MovieDate.Contracts;
 using MovieDate.Data;
 using MovieDate.Services;
@@ -16,19 +15,8 @@ public static class MatchesEndpoints
 
     public static IServiceCollection AddAppMatches(this IServiceCollection services)
     {
+        // The background recompute (queue, trigger, worker) is registered by AddAppMatchRecompute.
         services.AddScoped<MatchService>();
-
-        // Background recompute (S-06): writes call the trigger, the per-machine queue debounces, the worker runs.
-        services.AddOptions<MatchRecomputeOptions>()
-            .BindConfiguration(MatchRecomputeOptions.SectionName)
-            .Validate(
-                o => o.PollInterval > TimeSpan.Zero && o.QuietPeriod >= TimeSpan.Zero && o.MaxDelay >= TimeSpan.Zero,
-                $"{MatchRecomputeOptions.SectionName}: PollInterval must be positive and delays non-negative.")
-            .ValidateOnStart();
-        services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<MatchRecomputeQueue>();
-        services.AddScoped<MatchRecomputeTrigger>();
-        services.AddHostedService<MatchRecomputeWorker>();
         return services;
     }
 
