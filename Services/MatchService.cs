@@ -111,14 +111,14 @@ public sealed class MatchService(AppDbContext db, TimeProvider time)
     /// </summary>
     public async Task<MatchStatus?> GetStatusAsync(string userId, CancellationToken ct = default)
     {
+        // Pending is the shared MatchPending.IsPending predicate, evaluated in SQL as a correlated EXISTS.
         var user = await db.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
             .Select(u => new
             {
                 ProfileComplete = u.CityId != null && u.DisplayName != null,
-                u.MatchesRequestedAt,
-                u.MatchesComputedAt,
+                Pending = db.Users.Where(p => p.Id == u.Id).Any(MatchPending.IsPending),
             })
             .FirstOrDefaultAsync(ct);
         if (user is null)
@@ -126,10 +126,7 @@ public sealed class MatchService(AppDbContext db, TimeProvider time)
             return null;
         }
 
-        var pending = user.ProfileComplete
-                      && (user.MatchesComputedAt is null
-                          || (user.MatchesRequestedAt is not null && user.MatchesRequestedAt > user.MatchesComputedAt));
-        return new MatchStatus(pending, user.ProfileComplete);
+        return new MatchStatus(user.Pending, user.ProfileComplete);
     }
 
     /// <summary>

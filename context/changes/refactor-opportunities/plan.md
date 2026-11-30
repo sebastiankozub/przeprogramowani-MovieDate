@@ -598,8 +598,8 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Automated
 
-- [ ] 7.1 Existing status and self-heal tests pass unchanged (`MatchRecomputeTests.cs:214-239` and the 8-route theory): `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [ ] 7.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
+- [x] 7.1 Existing status and self-heal tests pass unchanged (`MatchRecomputeTests.cs:214-239` and the 8-route theory): `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
+- [x] 7.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
 
 ### Phase 8: Startup recovery sweep
 
