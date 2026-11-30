@@ -1,14 +1,14 @@
 namespace MovieDate.Services;
 
-internal static class Clock
+public static class TimeProviderExtensions
 {
     /// <summary>
     /// The current UTC time truncated to microseconds. Postgres timestamptz stores microseconds, so the
     /// returned value equals what a later read returns.
     /// </summary>
-    public static DateTimeOffset Now()
+    public static DateTimeOffset GetUtcNowMicroseconds(this TimeProvider time)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = time.GetUtcNow();
         return now.AddTicks(-(now.Ticks % 10));
     }
 }

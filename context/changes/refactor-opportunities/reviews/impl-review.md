@@ -2,11 +2,11 @@
 # Implementation Review: Match-flow Refactor Opportunities
 
 - **Plan**: `context/changes/refactor-opportunities/plan.md`
-- **Scope**: Full plan (CI review on PR #5) — this PR implements Phases 2–4 (PR B); Phases 5–8 are out of this PR by the plan's own PR split
+- **Scope**: Full plan (CI review on PR #6; the PR implements PR C = Phases 5–6)
 - **Date**: 2026-11-30
-- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46470030582
+- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46478215190
 - **Verdict**: APPROVED
-- **Findings**: 0 critical, 0 warnings, 3 observations
+- **Findings**: 0 critical, 0 warnings, 2 observations
 
 ## Verdicts
 
@@ -20,38 +20,42 @@
 | Test Coverage | PASS |
 | Success Criteria | PASS |
 
-Checks run: `dotnet build movie-date.csproj` (0 warnings), `dotnet format --verify-no-changes` (clean), `dotnet test tests/MovieDate.Tests` (152/152 passed), and the Phase 4 grep over `Endpoints/` (only the `AddAppMatchRecompute` registration matches). Manual items 4.5 and 4.6 are unchecked and pending, not a failure.
-
 ## Findings
 
-### F1 — Error outcomes now open and roll back a transaction
+### F1 — Phases 7–8 are not in this PR
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision, safe to batch
-- **Dimension**: Safety & Quality
-- **Location**: Services/WatchedMoviesService.cs:165
-- **Detail**: Watched and watchlist add/update/remove now run inside a strategy transaction, so 404/409 outcomes cost an extra BEGIN and ROLLBACK round trip. The plan accepts this under Performance Considerations. Noted only because a pure no-op write (remove of a missing entry) previously needed one statement.
-- **Fix**: No change needed; revisit only if write latency matters.
+- **Impact**: 🏃 LOW — expected by the plan's PR split
+- **Dimension**: Plan Adherence
+- **Location**: context/changes/refactor-opportunities/plan.md:69-72
+- **Detail**: The plan splits delivery into PRs A–D. This PR is PR C (Phases 5–6), so the shared pending predicate (Phase 7) and the startup sweep (Phase 8) are intentionally absent. Progress items 6.4 (PR C merged) and 4.5 (local manual check) remain unchecked, which is accurate for now.
+- **Fix**: Tick 6.4 after merge; ship Phases 7–8 as PR D.
+  - Strength: Matches the plan's rollout.
+  - Tradeoff: None.
+  - Confidence: HIGH — the PR body states its scope.
+  - Blind spot: None.
 - **Decision**: PENDING
 
-### F2 — StampAsync silently stamps nothing for a deleted user
+### F2 — New helper classes are public
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision, safe to batch
-- **Dimension**: Safety & Quality
-- **Location**: Services/MatchRecomputeTrigger.cs:38
-- **Detail**: If the `AspNetUsers` row is gone, the lock selects nothing and the `ExecuteUpdate` affects 0 rows with no signal. This is harmless today because the write itself fails its FK check first and returns NotFound, so the stamp is never reached on success.
-- **Fix**: Optionally assert the updated-row count is 1 and throw otherwise, so a future caller cannot stamp a missing user unnoticed.
+- **Impact**: 🏃 LOW — style only
+- **Dimension**: Pattern Consistency
+- **Location**: Services/UserRowLockExtensions.cs:6
+- **Detail**: `TimeProviderExtensions` and `UserRowLockExtensions` are `public static`, while the `Clock` they replace was `internal`. Public is needed for the test project to call the helper unless `InternalsVisibleTo` is set, so this is defensible and matches the other public services.
+- **Fix**: Leave as is, or make both internal with `InternalsVisibleTo` for the tests.
+  - Strength: Smaller public surface.
+  - Tradeoff: Extra assembly attribute for little gain.
+  - Confidence: MEDIUM — depends on the project's preference.
+  - Blind spot: Other consumers of the assembly.
 - **Decision**: PENDING
 
-### F3 — Unrelated whitespace change in Program.cs
+## Verification run
 
-- **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision, safe to batch
-- **Dimension**: Scope Discipline
-- **Location**: Program.cs:59
-- **Detail**: `var forecast =  Enumerable...` loses a double space. It is a formatter-only change in the template weather endpoint and is not in the plan. Benign.
-- **Fix**: Leave as is, or move into a separate chore commit.
-- **Decision**: PENDING
+- `dotnet build movie-date.csproj`: pass, 0 warnings, 0 errors
+- `dotnet format --verify-no-changes`: pass
+- `dotnet test tests/MovieDate.Tests`: 153/153 passed
+- `grep -rn "Clock.Now()" Services/`: no matches; `Services/Clock.cs` is gone
+- Spike result recorded in the plan's Phase 6 block and kept as a test pointed at the production helper
 
 <!-- End of report -->

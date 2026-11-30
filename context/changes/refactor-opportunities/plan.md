@@ -373,6 +373,8 @@ Take `MatchesRequestedAt` and the recompute `start` from one clock, Postgres `cl
 
 **Contract**: The result is recorded as a short note in this plan's Phase 6 block: pass → continue; fail → use `TimeProvider.GetUtcNowMicroseconds()` for both stamps and stop here.
 
+**Spike result (2026-11-30): pass.** Inside `CreateExecutionStrategy().ExecuteAsync` + `BeginTransactionAsync`, after `SELECT 1 … FOR NO KEY UPDATE`, `SqlQueryRaw<DateTimeOffset>("SELECT clock_timestamp() AS \"Value\"")` returned UTC (`Offset == 0`) at µs precision (`Ticks % 10 == 0`); written to `MatchesRequestedAt` and `MatchesComputedAt`, committed and read back, it was identical. No `DateTime`/`Kind` workaround needed. Kept as `MatchRecomputeTestsWithoutWorker.Db_clock_read_after_row_lock_round_trips_through_the_stamps`, pointed at the production helper `UserRowLockExtensions.LockUserAndReadDbTimeAsync`.
+
 #### 2. One DB-time helper for both stamps
 
 **File**: `Services/MatchRecomputeTrigger.cs`, `Services/MatchService.cs` (or a shared internal helper in `Services/`)
@@ -570,23 +572,23 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 #### Manual
 
 - [ ] 4.5 Locally (`docker compose up -d`, `dotnet run`), rating a movie shared with another user shows the matches page as pending, then updated, with no manual recompute
-- [ ] 4.6 PR B opened from its own branch, CI green (backend, frontend, e2e), merged
+- [x] 4.6 PR B opened from its own branch, CI green (backend, frontend, e2e), merged — 2b90415
 
 ### Phase 5: Injected `TimeProvider` everywhere
 
 #### Automated
 
-- [ ] 5.1 Build passes: `dotnet build movie-date.csproj`
-- [ ] 5.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
-- [ ] 5.3 No static clock left: `grep -rn "Clock.Now()" Services/` returns nothing, and `Services/Clock.cs` does not exist
+- [x] 5.1 Build passes: `dotnet build movie-date.csproj` — 8283160
+- [x] 5.2 Full suite passes: `dotnet test tests/MovieDate.Tests` — 8283160
+- [x] 5.3 No static clock left: `grep -rn "Clock.Now()" Services/` returns nothing, and `Services/Clock.cs` does not exist — 8283160
 
 ### Phase 6: DB clock for the pending stamps (spike-gated)
 
 #### Automated
 
-- [ ] 6.1 Spike result recorded in this phase block
-- [ ] 6.2 Full suite passes, including the lock-handshake test and the 8-route theory: `dotnet test tests/MovieDate.Tests`
-- [ ] 6.3 Build passes: `dotnet build movie-date.csproj`
+- [x] 6.1 Spike result recorded in this phase block — a4ea00c
+- [x] 6.2 Full suite passes, including the lock-handshake test and the 8-route theory: `dotnet test tests/MovieDate.Tests` — a4ea00c
+- [x] 6.3 Build passes: `dotnet build movie-date.csproj` — a4ea00c
 
 #### Manual
 

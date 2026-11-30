@@ -35,7 +35,7 @@ public sealed record WatchedMovieResult(WatchedMovieOutcome Outcome, WatchedMovi
 /// already has a transaction open (mark-watched), the write joins it, stamps there and leaves the commit and the
 /// enqueue to the caller.
 /// </summary>
-public sealed class WatchedMoviesService(AppDbContext db, MatchRecomputeTrigger trigger)
+public sealed class WatchedMoviesService(AppDbContext db, MatchRecomputeTrigger trigger, TimeProvider time)
 {
     public static bool IsValidRating(int rating) =>
         rating is >= WatchedMovie.MinRating and <= WatchedMovie.MaxRating;
@@ -73,7 +73,7 @@ public sealed class WatchedMoviesService(AppDbContext db, MatchRecomputeTrigger 
 
         return await WriteAndStampAsync(userId, async token =>
         {
-            var now = Clock.Now();
+            var now = time.GetUtcNowMicroseconds();
             var watched = new WatchedMovie
             {
                 UserId = userId,
@@ -122,7 +122,7 @@ public sealed class WatchedMoviesService(AppDbContext db, MatchRecomputeTrigger 
             }
 
             watched.Rating = (short)rating;
-            watched.UpdatedAt = Clock.Now();
+            watched.UpdatedAt = time.GetUtcNowMicroseconds();
             await db.SaveChangesAsync(token);
 
             return WatchedMovieResult.Ok(ToResponse(watched, watched.Movie));

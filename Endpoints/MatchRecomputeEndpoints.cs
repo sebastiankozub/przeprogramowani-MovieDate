@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using MovieDate.Services;
 
 namespace MovieDate.Endpoints;
@@ -18,7 +17,6 @@ public static class MatchRecomputeEndpoints
                 o => o.PollInterval > TimeSpan.Zero && o.QuietPeriod >= TimeSpan.Zero && o.MaxDelay >= TimeSpan.Zero,
                 $"{MatchRecomputeOptions.SectionName}: PollInterval must be positive and delays non-negative.")
             .ValidateOnStart();
-        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<MatchRecomputeQueue>();
         services.AddScoped<MatchRecomputeTrigger>();
 

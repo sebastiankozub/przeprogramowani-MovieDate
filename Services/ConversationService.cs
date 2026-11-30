@@ -28,7 +28,7 @@ public sealed record SendMessageResult(ConversationOutcome Outcome, MessageRespo
 /// Messages between two users. A pair may talk only when they are matched and at least one of them has added the
 /// other as a friend; to anyone else the conversation does not exist (404). Keyed on AspNetUsers.Id, never the email.
 /// </summary>
-public sealed class ConversationService(AppDbContext db)
+public sealed class ConversationService(AppDbContext db, TimeProvider time)
 {
     /// <summary>At most this many of the pair's latest messages are returned.</summary>
     public const int MaxMessages = 100;
@@ -98,7 +98,7 @@ public sealed class ConversationService(AppDbContext db)
             return SendMessageResult.InvalidBody;
         }
 
-        var message = new Message { SenderId = userId, RecipientId = otherId, Body = trimmed, SentAt = Clock.Now() };
+        var message = new Message { SenderId = userId, RecipientId = otherId, Body = trimmed, SentAt = time.GetUtcNowMicroseconds() };
         db.Messages.Add(message);
 
         try

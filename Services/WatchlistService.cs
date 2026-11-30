@@ -31,7 +31,7 @@ public sealed record WatchlistResult(WatchlistOutcome Outcome, WatchlistItemResp
 /// a movie may be on both. Every successful write stamps a match recompute in its own transaction and enqueues it
 /// after the commit (S-06).
 /// </summary>
-public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watched, MatchRecomputeTrigger trigger)
+public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watched, MatchRecomputeTrigger trigger, TimeProvider time)
 {
     /// <summary>The user's watchlist, most recently added first.</summary>
     public async Task<IReadOnlyList<WatchlistItemResponse>> ListAsync(string userId, CancellationToken ct = default) =>
@@ -60,7 +60,7 @@ public sealed class WatchlistService(AppDbContext db, WatchedMoviesService watch
 
         return await WriteAndStampAsync(userId, async token =>
         {
-            var item = new WatchlistItem { UserId = userId, MovieId = movieId, AddedAt = Clock.Now() };
+            var item = new WatchlistItem { UserId = userId, MovieId = movieId, AddedAt = time.GetUtcNowMicroseconds() };
             db.WatchlistItems.Add(item);
 
             try

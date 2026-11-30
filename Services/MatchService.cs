@@ -33,7 +33,7 @@ public sealed record MatchStatus(bool Pending, bool ProfileComplete);
 /// FK cascade when either account is deleted. <see cref="RecomputeAsync"/> runs from
 /// <see cref="MatchRecomputeWorker"/> after writes (S-06) and from <c>POST /api/matches/recompute</c>.
 /// </summary>
-public sealed class MatchService(AppDbContext db)
+public sealed class MatchService(AppDbContext db, TimeProvider time)
 {
     /// <summary>At most this many strong, not-yet-listed candidates are added per recompute.</summary>
     public const int MaxNewStrongCandidates = 20;
@@ -179,12 +179,10 @@ public sealed class MatchService(AppDbContext db)
         // FOR UPDATE — it conflicts with the KEY SHARE every FK insert, including the mirror upsert, takes). A write
         // stamped but not yet committed holds it, so this waits and then reads that write; a write stamping later
         // waits for this commit and gets a later stamp. A missing row locks nothing and is reported below.
-        await db.Database.ExecuteSqlAsync(
-            $"""SELECT 1 FROM "AspNetUsers" WHERE "Id" = {userId} FOR NO KEY UPDATE""", ct);
-
-        // Captured after the lock and before anything is read: a write that lands while this recompute runs stamps
-        // a later MatchesRequestedAt, so the user stays pending and is recomputed again.
-        var start = Clock.Now();
+        // `start` is the database clock read after the lock and before anything is read — the same clock the
+        // write-side stamp uses, so no cross-machine skew: a write that lands while this recompute runs stamps a
+        // later MatchesRequestedAt, so the user stays pending and is recomputed again.
+        var start = await db.Database.LockUserAndReadDbTimeAsync(userId, ct);
 
         // 1. The requester must have a city and a display name; nothing is written otherwise.
         var requester = await db.Users
@@ -315,7 +313,7 @@ public sealed class MatchService(AppDbContext db)
         var scores = rows.Select(r => r.Score).ToArray();
         var favorites = rows.Select(r => r.SharedFavorites).ToArray();
         var watchlist = rows.Select(r => r.SharedWatchlist).ToArray();
-        var now = Clock.Now();
+        var now = time.GetUtcNowMicroseconds();
 
         await db.Database.ExecuteSqlAsync(
             $"""
