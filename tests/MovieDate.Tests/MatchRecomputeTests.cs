@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MovieDate.Data;
@@ -241,6 +243,62 @@ public sealed class MatchRecomputeTests(PostgresAppFixture factory)
         await WaitUntilSettled(user);
         Assert.NotNull((await GetStamps(user.Id)).ComputedAt);
         Assert.NotEmpty(await List(user));
+    }
+
+    [Fact]
+    public async Task A_user_pending_in_the_db_at_host_start_is_recomputed_without_a_request()
+    {
+        using var partner = await NewUser("Rozruch B", Zakopane);
+        using var user = await NewUser("Rozruch A", Zakopane);
+        await WaitUntilSettled(partner);
+        await WaitUntilSettled(user);
+
+        // Pending in the DB only, as after a restart that dropped the in-memory queue: raw SQL, so nothing is
+        // enqueued on the shared host.
+        await using (var connection = new NpgsqlConnection(factory.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(
+                """
+                UPDATE "AspNetUsers"
+                SET "MatchesComputedAt" = clock_timestamp() - interval '1 minute',
+                    "MatchesRequestedAt" = clock_timestamp()
+                WHERE "Id" = @id
+                """,
+                connection);
+            command.Parameters.AddWithValue("id", user.Id);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        }
+
+        var marked = await GetStamps(user.Id);
+        Assert.False(Queue.Contains(user.Id));
+
+        // A second process over the same database; only its startup sweep can pick the user up.
+        await using var restarted = new RestartedHost(factory.ConnectionString);
+        _ = restarted.Services;
+
+        await WaitUntil(async () =>
+        {
+            var stamps = await GetStamps(user.Id);
+            return stamps.ComputedAt > marked.ComputedAt && stamps.ComputedAt >= stamps.RequestedAt;
+        });
+        Assert.Equal(new StatusBody(false, true), await Status(user));
+    }
+
+    /// <summary>
+    /// A fresh app host over an existing database, configured like <see cref="PostgresAppFixture"/> but without
+    /// starting a container or migrating. Two workers share the database while it runs; enqueue and upsert are
+    /// idempotent, so that is harmless.
+    /// </summary>
+    private sealed class RestartedHost(string connectionString) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("ConnectionStrings:Default", connectionString);
+            builder.UseSetting("MatchRecompute:QuietPeriod", PostgresAppFixture.RecomputeQuietPeriod.ToString("c"));
+            builder.UseSetting("MatchRecompute:MaxDelay", PostgresAppFixture.RecomputeMaxDelay.ToString("c"));
+            builder.UseSetting("MatchRecompute:PollInterval", PostgresAppFixture.RecomputePollInterval.ToString("c"));
+        }
     }
 
     private MatchRecomputeQueue Queue => factory.Services.GetRequiredService<MatchRecomputeQueue>();
