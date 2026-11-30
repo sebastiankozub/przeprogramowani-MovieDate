@@ -592,23 +592,23 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Manual
 
-- [ ] 6.4 PR C opened from its own branch, CI green, merged
+- [x] 6.4 PR C opened from its own branch, CI green, merged — d3f35e0
 
 ### Phase 7: Shared pending predicate
 
 #### Automated
 
-- [ ] 7.1 Existing status and self-heal tests pass unchanged (`MatchRecomputeTests.cs:214-239` and the 8-route theory): `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [ ] 7.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
+- [x] 7.1 Existing status and self-heal tests pass unchanged (`MatchRecomputeTests.cs:214-239` and the 8-route theory): `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests` — 43c1325
+- [x] 7.2 Full suite passes: `dotnet test tests/MovieDate.Tests` — 43c1325
 
 ### Phase 8: Startup recovery sweep
 
 #### Automated
 
-- [ ] 8.1 Boot test passes: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests`
-- [ ] 8.2 Full suite passes: `dotnet test tests/MovieDate.Tests`
-- [ ] 8.3 Build passes: `dotnet build movie-date.csproj`
-- [ ] 8.4 Format clean: `dotnet format --verify-no-changes`
+- [x] 8.1 Boot test passes: `dotnet test tests/MovieDate.Tests --filter FullyQualifiedName~MatchRecomputeTests` — 7d364fe
+- [x] 8.2 Full suite passes: `dotnet test tests/MovieDate.Tests` — 7d364fe
+- [x] 8.3 Build passes: `dotnet build movie-date.csproj` — 7d364fe
+- [x] 8.4 Format clean: `dotnet format --verify-no-changes` — 7d364fe
 
 #### Manual
 

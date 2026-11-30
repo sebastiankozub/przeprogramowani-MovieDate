@@ -168,7 +168,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Parallel with:** S-07, S-08
 - **Blockers:** —
 - **Unknowns:**
-  - Recompute runs in-process (per `tech-stack.md`), so queued work can be lost on restart or deploy — is "recompute again on next write or next list view" acceptable recovery? — Owner: user. Block: no.
+  - Recompute runs in-process (per `tech-stack.md`), so queued work can be lost on restart or deploy — is "recompute again on next write or next list view" acceptable recovery? — Owner: user. Block: no. **Answered (2026-11-30):** not enough on its own. `refactor-opportunities` added a startup recovery sweep (`Services/MatchRecoverySweep.cs`) that re-enqueues every DB-pending user once per process start; heal-on-next-write/view still covers the rest.
 - **Risk:** Not on the north-star path, so it runs alongside S-07/S-08; with `min_machines_running = 1` and auto-stop off in `fly.toml`, the in-process job doesn't silently stop the way a scaled-to-zero worker would.
 - **Status:** done
 
