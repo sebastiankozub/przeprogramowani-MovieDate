@@ -592,7 +592,7 @@ Both heal the usual way: on the user's next write or `/status` call, and after P
 
 #### Manual
 
-- [ ] 6.4 PR C opened from its own branch, CI green, merged
+- [x] 6.4 PR C opened from its own branch, CI green, merged — d3f35e0
 
 ### Phase 7: Shared pending predicate
 
