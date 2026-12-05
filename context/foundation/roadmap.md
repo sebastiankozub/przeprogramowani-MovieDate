@@ -226,6 +226,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Email/phone verification** — Why parked: FR-001 Socratic note defers verification hardening past MVP.
 - **Mutual friend acceptance** — Why parked: FR-006 makes one-sided friending sufficient for MVP.
 - **Separate identity server** — Why parked: rejected in the 2026-11-02 decisions; adds a service to deploy and operate.
+- **"Your match list changed" signal for the other side of a pair** — Why parked: decided 2026-11-30 (`context/domain/domain-distillation.md` Q-02) that the other user sees pair changes on their next visit to the match list; a live update would need a per-user "list changed" timestamp, exposed by the status check and polled by an open list. Marking the other user as pending instead was rejected because it cascades recomputes across all pairs.
 - **Separate background worker process on Fly** — Why parked: in-process recompute chosen for MVP; revisit if recompute load or restart losses become a problem.
 - **Error tracking and observability beyond `/health`** — Why parked: speed goal; not required by any PRD NFR.
 - **Architecture modernization and CI/CD pipeline extensions** — Why parked: later project phases, not part of this PRD; to be shaped as a future milestone.

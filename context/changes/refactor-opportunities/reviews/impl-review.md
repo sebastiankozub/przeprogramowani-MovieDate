@@ -1,12 +1,12 @@
 <!-- IMPL-REVIEW-REPORT -->
-# Implementation Review: Match-flow Refactor Opportunities (PR D, Phases 7–8)
+# Implementation Review: Match-flow Refactor Opportunities
 
 - **Plan**: `context/changes/refactor-opportunities/plan.md`
-- **Scope**: Full plan (CI review on PR #7); the PR implements Phases 7–8, earlier phases were merged in PRs A–C
-- **Date**: 2026-11-30
-- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/46481823762
+- **Scope**: Full plan (CI review on PR #8). The PR changes the plan by one line (tick 8.6, merge 73a11d7) and otherwise adds docs only (domain distillation, ACL plan, architect report, certification notes, PRD/roadmap decisions)
+- **Date**: 2026-12-05
+- **CI run**: https://github.com/sebastiankozub/przeprogramowani-MovieDate/actions/runs/47539438111
 - **Verdict**: APPROVED
-- **Findings**: 0 critical, 0 warnings, 2 observations
+- **Findings**: 0 critical, 1 warning, 1 observation
 
 ## Verdicts
 
@@ -18,36 +18,40 @@
 | Architecture | PASS |
 | Pattern Consistency | PASS |
 | Test Coverage | PASS |
-| Success Criteria | PASS |
+| Success Criteria | WARNING |
 
-## Evidence
+## Checks run
 
-- Plan vs diff: `Services/MatchPending.cs`, `Services/MatchRecoverySweep.cs`, `Services/MatchService.cs`, `Endpoints/MatchRecomputeEndpoints.cs`, `tests/MovieDate.Tests/MatchRecomputeTests.cs` and `context/foundation/roadmap.md` are all planned Phase 7/8 files. All MATCH; no MISSING or EXTRA.
-- `dotnet build movie-date.csproj`: pass, 0 warnings, 0 errors.
-- `dotnet format --verify-no-changes`: pass (exit 0).
-- `dotnet test tests/MovieDate.Tests`: 154/154 passed.
-- Manual 8.5 and 8.6 remain `- [ ]` in the plan (pending, not a failure).
+- `dotnet build movie-date.csproj`: pass, 0 errors.
+- `dotnet test tests/MovieDate.Tests`: pass, 154 passed, 0 failed.
+- Checkbox 8.6 claims merge `73a11d7`. That commit exists and is "Merge pull request #7 from sebastiankozub/refactor/pending-predicate", so the claim holds.
+- Manual item 8.5 is still unchecked (pending, not a failure).
+- No source files changed, so no new behavior needs tests.
 
 ## Findings
 
-### F1 — Sweep loads every pending user id into memory in one query
+### F1 — PRD non-goal says recompute endpoint is not in production, but code still exposes it everywhere
 
-- **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision, safe to batch
-- **Dimension**: Safety & Quality
-- **Location**: Services/MatchRecoverySweep.cs:32
-- **Detail**: `ToListAsync` materializes all pending ids, then enqueues them in a loop. The first deploy enqueues every never-computed, profile-complete account at once. The plan accepts this (no index, no batching, "intended") and counts are small today, so this is informational only.
-- **Fix**: If user counts grow, stream with `AsAsyncEnumerable()` and enqueue as rows arrive.
+- **Severity**: ⚠️ WARNING
+- **Impact**: 🔎 MEDIUM — real tradeoff; pause to reason through it
+- **Dimension**: Success Criteria
+- **Location**: context/foundation/prd.md:104
+- **Detail**: The PRD now states `POST /api/matches/recompute` exists for tests and local scripts only (Q-03). The endpoint is mapped unconditionally in `Endpoints/MatchesEndpoints.cs:66` for any authenticated user. The distillation already records this as drift D-08. Until the code change lands, the PRD describes behavior production does not have.
+- **Fix**: Gate the route on a non-production environment, or add "(not yet enforced, see D-08)" next to the PRD line until the fix ships.
+  - Strength: Keeps the PRD and the code aligned; closes the expensive on-demand recompute exposure.
+  - Tradeoff: Gating changes the environment contract. `scripts/seed-test-users.mjs --recompute` targets production by default and would need updating.
+  - Confidence: HIGH — the route registration and the PRD line are both visible.
+  - Blind spot: Whether the Development-only test host covers all integration tests that call the route.
 - **Decision**: PENDING
 
-### F2 — XML doc line no longer wrapped
+### F2 — Plan file edited after plan completion for a bookkeeping tick inside a docs PR
 
 - **Severity**: 👁 OBSERVATION
-- **Impact**: 🏃 LOW — quick decision, safe to batch
-- **Dimension**: Pattern Consistency
-- **Location**: Endpoints/MatchRecomputeEndpoints.cs:7
-- **Detail**: The edited summary line now runs well past the ~120-column wrap used by the rest of the comment block.
-- **Fix**: Re-wrap the sentence across two lines.
+- **Impact**: 🏃 LOW — quick decision; fix is obvious and narrowly scoped
+- **Dimension**: Scope Discipline
+- **Location**: context/changes/refactor-opportunities/plan.md:616
+- **Detail**: The plan's step 8.6 is ticked with `73a11d7`, which is a valid merge. The tick is benign. The plan's change folder now has an impl-review from PR #7 and this one, so plan discovery picked this plan only because of that one-line tick. The PR's real content is unrelated to the plan.
+- **Fix**: Optional — add a `Plan:` line to docs-only PR bodies, or accept this review as a record only.
 - **Decision**: PENDING
 
 <!-- End of report -->

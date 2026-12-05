@@ -71,7 +71,7 @@ The insight: movie taste — what someone has watched, rated highly, and wants t
 ## Non-Functional Requirements
 
 - Viewing the match list returns a result within a user-perceived instant (< 2s typical), with visible feedback if it takes longer.
-- A movie-list write (add/edit/remove) responds without waiting for the match recompute to finish; the updated match list becomes visible to the user within roughly 10 seconds of the write.
+- A movie-list write (add/edit/remove) responds without waiting for the match recompute to finish; the updated match list becomes visible to the user within roughly 10 seconds of the write. This applies to the user who wrote; the other user of each affected match pair sees the change the next time they open their match list, not live (decided 2026-11-30, `context/domain/domain-distillation.md` Q-02).
 - Login credentials are never stored or transmitted in plain text.
 - A user's exact location never leaves the system toward another user — only city-level granularity is ever exposed externally.
 
@@ -80,6 +80,10 @@ The insight: movie taste — what someone has watched, rated highly, and wants t
 The application computes a compatibility score between two users by combining shared movie taste (overlap in highly-rated movies and in watchlist movies) with geographic proximity, where proximity contributes a distance-decayed score that shrinks with distance but never reaches zero.
 
 Inputs the rule consumes: each user's rated movies (with ratings), watchlist movies, and city (resolved to coordinates). Output: a growing, append-only list of candidate users, each with a composite compatibility score that can update over time but whose presence on the list never disappears. The user encounters this as their match list — a ranked list of people they've ever matched with, not a single yes/no verdict, and not a list that loses people as their data changes.
+
+A match is a symmetric pair of two users, not a per-user list entry: when A matches B, B matches A with the same score, and both directions exist together or not at all. A user's match list is a view of the pairs they belong to, so friending and messaging rights (FR-006, FR-007) are the same for both sides of a pair. (Decided 2026-11-30, `context/domain/domain-distillation.md` Q-01.)
+
+A movie that both users rated highly and that is also on both users' "want to watch" lists counts in both signals — once as a shared highly-rated movie and once as a shared watchlist movie (decided 2026-11-30, Q-06).
 
 Proximity scoring follows a decay curve rather than a same-city cutoff: same city scores near the maximum, ~100km scores roughly half, ~500km scores roughly a quarter, and the score approaches but never reaches zero at any distance — so no candidate is ever fully excluded by location alone, which is also what makes the cold-start fallback (FR-005) meaningful rather than empty.
 
@@ -96,6 +100,8 @@ Standard login (email + password / OAuth). Flat role model for MVP — every aut
 - No moderation (block/report) on MVP — consistent with the flat role model from Access Control; deferred to a later phase.
 - No daily automated match scheduling on MVP — recompute is triggered only by a user's own movie-list writes, not a scheduled batch job.
 - No real-time chat (websockets, push notifications) on MVP — messaging is a simple send/receive flow.
+- No rate limiting of messages or friend adds on MVP — consistent with no moderation; contact is already limited to match pairs (decided 2026-11-30, `context/domain/domain-distillation.md` Q-04).
+- No on-demand match recompute in production — `POST /api/matches/recompute` exists for tests and local scripts only; matching in production is fully automatic (decided 2026-11-30, Q-03).
 
 ## Open Questions
 
