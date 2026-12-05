@@ -3,7 +3,7 @@ change_id: refactor-opportunities
 title: Rank refactor opportunities from the match-flow technical debt
 status: impl_reviewed
 created: 2026-11-04
-updated: 2026-11-30
+updated: 2026-12-05
 archived_at: null
 ---
 
